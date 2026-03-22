@@ -1,0 +1,46 @@
+[gateway]
+host = "127.0.0.1"
+port = 0                              # 0 = auto-assign an available port
+
+[shutdown]
+graceful_timeout_secs = 30            # seconds to wait before force-killing
+
+# -- Backend services (started in priority order, lower = first) --
+
+[[service]]
+id = "backend-api"
+name = "Backend API Service"
+type = "backend"
+priority = 10
+executable = "./services/api-server.exe"
+work_dir = "./services"
+args = ["--port", "{port}"]           # {port} is replaced at runtime
+health_endpoint = "/health"
+health_check_interval_ms = 3000
+startup_timeout_secs = 30
+route_prefix = "/api"
+
+[[service]]
+id = "realtime-svc"
+name = "Realtime Service"
+type = "backend"
+priority = 20
+executable = "./services/realtime.exe"
+work_dir = "./services"
+args = ["--port", "{port}"]
+health_endpoint = "/health"
+health_check_interval_ms = 3000
+startup_timeout_secs = 30
+route_prefix = "/socket.io"
+
+# -- Frontend service (always started last) --
+
+[[service]]
+id = "frontend"
+name = "Electron Frontend"
+type = "frontend"
+priority = 100                        # ignored in practice, frontend is always last
+executable = "C:/electron/electron.exe"
+work_dir = "./frontend"
+app_directory = "./frontend"
+args = ["--gateway-port", "{gateway_port}"]

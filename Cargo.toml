@@ -1,0 +1,40 @@
+[package]
+name = "local-gateway"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# async runtime
+tokio = { version = "1", features = ["full"] }
+
+# web framework
+axum = { version = "0.8", features = ["ws"] }
+tower-http = { version = "0.6", features = ["trace"] }
+
+# http client & proxy
+hyper = { version = "1", features = ["full"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "http2", "tokio"] }
+http-body-util = "0.1"
+
+# websocket client (proxy to backend)
+tokio-tungstenite = "0.26"
+futures-util = "0.3"
+
+# health check http client
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+
+# serialization & config
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+
+# error handling
+thiserror = "2"
+anyhow = "1"
+
+# logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# windows process management
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_System_Console", "Win32_Foundation"] }
