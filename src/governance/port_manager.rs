@@ -16,7 +16,7 @@ impl PortManager {
         }
     }
 
-    /// Allocate an available port.
+    /// 分配一个可用端口
     ///
     /// If `preferred` is non-zero, try that port first. If it is 0 or the
     /// preferred port is unavailable, ask the OS to assign one.

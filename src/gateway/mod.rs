@@ -38,8 +38,7 @@ impl Gateway {
             .layer(TraceLayer::new_for_http())
             .with_state(self.state);
 
-        let listener =
-            TcpListener::bind(format!("{}:{}", self.config.host, self.config.port)).await?;
+        let listener = TcpListener::bind(format!("{}:{}", self.config.host, self.config.port)).await?;
         let addr = listener.local_addr()?;
 
         info!(address = %addr, "gateway listening");

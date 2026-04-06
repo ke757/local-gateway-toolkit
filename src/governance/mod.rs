@@ -6,6 +6,7 @@ use std::time::Duration;
 use tracing::{error, info, warn};
 
 use crate::config::AppConfig;
+use crate::config::ServiceConfig;
 use crate::error::AppError;
 use crate::gateway::state::GatewayState;
 use crate::gateway::Gateway;
@@ -15,11 +16,9 @@ use crate::service::backend::BackendService;
 use crate::service::frontend::FrontendService;
 use crate::service::Service;
 
-/// The central coordinator that manages the full lifecycle of all services
-/// and the gateway.
+/// The central coordinator that manages the full lifecycle of all services and the gateway.
 ///
-/// Lifecycle: start gateway → start backends → start frontend → monitor →
-/// shutdown.
+/// Lifecycle: start gateway → start backends → start frontend → monitor → shutdown.
 pub struct ServiceManager {
     config: AppConfig,
     port_manager: PortManager,
@@ -35,15 +34,15 @@ impl ServiceManager {
         }
     }
 
-    /// Run the full application lifecycle. This method blocks until the
-    /// frontend process exits (or all services are shut down).
+    /// Run the complete application lifecycle.
+    /// 这个方法会一直阻塞，直到前端进程退出（或所有服务均已关闭）。
     pub async fn run(self) -> Result<(), AppError> {
-        // 1. Allocate gateway port & pre-register routes
+        // 1. 分配网关端口 & pre-register routes
         let gateway_port = self.port_manager.allocate(self.config.gateway.port)?;
         info!(port = gateway_port, "allocated gateway port");
 
-        // Allocate ports for backend services and register routes
-        let backend_configs = self.config.backend_services();
+        // 分配后端服务端口并注册gateway路由
+        let backend_configs: Vec<&ServiceConfig> = self.config.backend_services();
         let mut backend_ports = Vec::new();
         for svc in &backend_configs {
             let port = self.port_manager.allocate(0)?;
@@ -53,7 +52,7 @@ impl ServiceManager {
             backend_ports.push(port);
         }
 
-        // 2. Start gateway
+        // 2. 启动 gateway
         let gateway = Gateway::new(
             crate::config::GatewayConfig {
                 host: self.config.gateway.host.clone(),
@@ -64,7 +63,7 @@ impl ServiceManager {
         let (addr, gateway_handle) = gateway.start().await?;
         info!(address = %addr, "gateway started");
 
-        // 3. Start backend services in priority order
+        // 3. 按优先级顺序启动后端服务
         let mut backends: Vec<BackendService> = Vec::new();
         for (i, svc_config) in backend_configs.iter().enumerate() {
             let port = backend_ports[i];
@@ -72,7 +71,7 @@ impl ServiceManager {
 
             if let Err(e) = backend.start(port, gateway_port).await {
                 error!(service = svc_config.id, error = %e, "failed to start backend service");
-                // Continue starting other services
+                // 注：启动失败的服务仍加入管理列表，由健康检查负责后续恢复
                 backends.push(backend);
                 continue;
             }
@@ -95,11 +94,11 @@ impl ServiceManager {
             backends.push(backend);
         }
 
-        // 4. Start health check background tasks
+        // 4. 启动健康检查后台任务
         let gateway_state_clone = self.gateway_state.clone();
         let health_check_handle = Self::spawn_health_checks(&backends, gateway_state_clone);
 
-        // 5. Start frontend
+        // 5. 启动前端
         let frontend_config = self.config.frontend_service();
         let mut frontend = match frontend_config {
             Some(cfg) => {
@@ -114,7 +113,7 @@ impl ServiceManager {
             }
         };
 
-        // 6. Wait for shutdown trigger
+        // 6. 等待 shutdown trigger
         if let Some(ref mut fe) = frontend {
             // Wait for frontend to exit
             let status = fe.wait_for_exit().await;
@@ -127,12 +126,11 @@ impl ServiceManager {
             info!("ctrl-c received, initiating shutdown");
         }
 
-        // 7. Cancel health checks
+        // 7. 取消健康检查
         health_check_handle.abort();
 
-        // 8. Graceful shutdown
-        let coordinator =
-            ShutdownCoordinator::new(self.config.shutdown.graceful_timeout_secs);
+        // 8. 优雅关闭
+        let coordinator = ShutdownCoordinator::new(self.config.shutdown.graceful_timeout_secs);
         coordinator.execute(gateway_handle, &mut backends).await?;
 
         info!("application shutdown complete");

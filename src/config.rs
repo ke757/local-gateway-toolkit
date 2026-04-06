@@ -130,7 +130,7 @@ impl AppConfig {
             .filter(|s| s.service_type == ServiceType::Backend)
             .collect();
         backends.sort_by_key(|s| s.priority);
-        backends
+        return backends;
     }
 
     /// Return the frontend service config, if any.
@@ -142,6 +142,7 @@ impl AppConfig {
 }
 
 /// Replace placeholders in args with actual runtime values.
+/// 将参数中的占位符替换为实际的运行时值
 pub fn resolve_args(args: &[String], port: u16, gateway_port: u16) -> Vec<String> {
     args.iter()
         .map(|arg| {

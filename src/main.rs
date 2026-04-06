@@ -5,7 +5,6 @@ mod governance;
 mod service;
 
 use std::path::PathBuf;
-
 use tracing::info;
 
 use crate::config::AppConfig;
@@ -29,6 +28,7 @@ async fn main() -> anyhow::Result<()> {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("config/gateway.toml"));
 
+    // Read configuration and start
     info!(config = %config_path.display(), "loading configuration");
     let config = AppConfig::load(&config_path)?;
 

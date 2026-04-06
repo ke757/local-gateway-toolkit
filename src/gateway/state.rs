@@ -11,6 +11,7 @@ pub struct ServiceTarget {
 }
 
 /// A single route entry mapping a path prefix to a backend target.
+/// 单一路由条目，将路径前缀映射到后端目标。
 #[derive(Debug, Clone)]
 pub struct RouteEntry {
     pub prefix: String,
@@ -18,7 +19,8 @@ pub struct RouteEntry {
 }
 
 /// Shared gateway state holding the routing table.
-///
+/// 网关共享状态，保存路由表。
+/// 
 /// The routing table is pre-populated at startup with all backend services
 /// marked as unavailable. As each service passes its health check, it is marked
 /// available. Requests to unavailable services receive 503.
@@ -39,7 +41,7 @@ impl GatewayState {
         }
     }
 
-    /// Register a backend service route. Initially marked as unavailable.
+    /// 注册一个后端服务路由。初始状态标记为 unavailable.
     pub fn register(&self, service_id: &str, prefix: &str, port: u16) {
         let mut routes = self.routes.write().unwrap();
         let mut index = self.index.write().unwrap();
