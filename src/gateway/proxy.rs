@@ -1,5 +1,6 @@
 use axum::body::Body;
-use axum::extract::ws::{Message as AxumMessage, WebSocket, WebSocketUpgrade};
+use axum::extract::ws::Message as AxumMessage;
+use axum::extract::ws::{WebSocket, WebSocketUpgrade};
 use axum::extract::{FromRequestParts, Request, State};
 use axum::response::Response;
 use futures_util::{SinkExt, StreamExt};
@@ -23,7 +24,7 @@ pub async fn proxy_handler(
     let path = req.uri().path().to_string();
     let query = req.uri().query().map(|q| q.to_string());
 
-    // Resolve target service via longest-prefix match
+    // 通过最长前缀匹配解析目标服务
     let (target, remaining_path) = state
         .resolve(&path)
         .ok_or_else(|| GatewayError::RouteNotFound(path.clone()))?;
@@ -136,12 +137,12 @@ async fn handle_ws_upgrade(
 
     let target_uri_clone = target_uri.clone();
 
-    // Extract WebSocketUpgrade from request parts
+    // 提取 WebSocket 升级请求
     let (mut parts, _body) = req.into_parts();
     let ws_upgrade = WebSocketUpgrade::from_request_parts(&mut parts, &())
         .await
         .map_err(|e| GatewayError::WebSocketUpgrade(format!("upgrade extraction failed: {e}")))?;
-
+    // on_upgrade() 返回的 Response 被 Axum 发送给客户端后, Axum 内部自动完成握手
     Ok(ws_upgrade.on_upgrade(move |client_ws| async move {
         if let Err(e) = proxy_websocket(client_ws, &target_uri_clone).await {
             warn!(error = %e, "websocket proxy session ended with error");
@@ -150,6 +151,7 @@ async fn handle_ws_upgrade(
 }
 
 /// Bidirectional WebSocket proxy between the client and the backend.
+/// 双向 WebSocket 代理，连接客户端和后端服务器。
 async fn proxy_websocket(client_ws: WebSocket, backend_url: &str) -> Result<(), String> {
     // Connect to backend WebSocket
     let (backend_ws, _) = tokio_tungstenite::connect_async(backend_url)
@@ -163,6 +165,7 @@ async fn proxy_websocket(client_ws: WebSocket, backend_url: &str) -> Result<(), 
     let client_to_backend = async {
         while let Some(msg) = client_stream.next().await {
             match msg {
+                Ok(AxumMessage::Close(_)) => { break; }  // 收到 Close，优雅退出
                 Ok(msg) => {
                     if let Some(tung_msg) = axum_to_tungstenite(msg) {
                         if backend_sink.send(tung_msg).await.is_err() {
@@ -176,12 +179,16 @@ async fn proxy_websocket(client_ws: WebSocket, backend_url: &str) -> Result<(), 
                 }
             }
         }
+        // 通知对端关闭
+        let _ = backend_sink.send(TungsteniteMessage::Close(None)).await;
+        let _ = backend_sink.close().await;
     };
 
     // Backend → Client
     let backend_to_client = async {
         while let Some(msg) = backend_stream.next().await {
             match msg {
+                Ok(TungsteniteMessage::Close(_)) => { break; }  // 收到 Close，优雅退出
                 Ok(msg) => {
                     if let Some(axum_msg) = tungstenite_to_axum(msg) {
                         if client_sink.send(axum_msg).await.is_err() {
@@ -195,10 +202,12 @@ async fn proxy_websocket(client_ws: WebSocket, backend_url: &str) -> Result<(), 
                 }
             }
         }
+        // 通知对端关闭
+        let _ = client_sink.send(AxumMessage::Close(None)).await;
+        let _ = client_sink.close().await;
     };
 
-    // Run both directions concurrently; when either side closes, the other
-    // will also terminate.
+    // 并发运行 both directions；当任一方向关闭时，另一个方向也会终止。
     tokio::select! {
         _ = client_to_backend => {
             debug!("client->backend stream ended");

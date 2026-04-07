@@ -1,35 +1,178 @@
 # local-gateway
 
-一个适用于快速搭建桌面端运行的API网关+服务治理的rust模板项目；
+A lightweight local service gateway toolkit built with Rust, designed for desktop applications. Provides core capabilities including API gateway, service governance, and process management.
 
-## 背景
-在将自托管的服务器应用迁移至桌面端或将脚本程序进行服务化升级时常常面临需要一个支持自定义的轻量化的服务运行基础环境。本项目是一个桌面端实现的中心化的本地简单服务网格，做为基础服务为业务脚本服务器（插件）提供桌面端进程运行支持。从而支持在不影响开发效率的情况下将自托管的服务器应用业务模块平行迁移至桌面端。作为简单的模板代码，推荐根据应用具体部署需求做调整。
+<p align="center">
+  <img src="https://img.shields.io/badge/Rust-1.75+-orange?style=flat-square&logo=rust" alt="Rust 1.75+" />
+  <img src="https://img.shields.io/badge/Framework-Axum-blue?style=flat-square" alt="Axum Framework" />
+  <img src="https://img.shields.io/badge/Config-TOML-0EA5E9?style=flat-square" alt="TOML Config" />
+  <img src="https://img.shields.io/badge/Runtime-Tokio-10B981?style=flat-square" alt="Tokio Runtime" />
+  <img src="https://img.shields.io/badge/License-MIT-black?style=flat-square" alt="MIT License" />
+</p>
 
-## 主要功能
-- 本地回环网关
-- 服务治理
-- 全局配置管理
+<p align="center">
+  <a href="#dackground">Background</a> ·
+  <a href="./README_CN.md">中文文档</a>
+</p>
 
-## 项目结构
+---
+
+<a id="dackground"></a>
+
+## Background
+
+With the growing popularity of self-hosted applications, an increasing number of projects use Python, Node.js, and similar technologies as service backends. While these services are inherently cross-platform, migrating them from server container environments to desktop applications often requires abandoning essential middleware, leading to challenges in multi-service governance, gateway routing, and inter-process communication.
+
+This project aims to provide a lightweight desktop service runtime toolkit that helps developers centrally manage multiple service processes in desktop environments, enabling smooth migration from server to desktop.
+
+## Project Vision
+
+local-gateway serves as **desktop service infrastructure (kernel)**, providing process management, network proxy, and service orchestration capabilities as a foundational runtime layer for business plugin servers. Through this abstraction layer, developers can seamlessly migrate business modules from self-hosted applications to desktop environments without compromising development efficiency.
+
+Designed as a template project, it can be flexibly adjusted and extended according to specific application requirements.
+
+## Design Principles
+
+- **Container-Free**: Run services directly in desktop environments without containerization
+- **Minimal Core**: Focus on infrastructure, decoupled from business logic
+- **Development Efficiency**: Lightweight dependencies, zero burden on business development
+
+## Core Features
+
+### 🔌 Local Loopback Gateway
+- HTTP reverse proxy and request routing
+- WebSocket bidirectional forwarding (Socket.IO compatible)
+- Automatic port allocation and service discovery
+- Longest prefix matching routing strategy
+
+### 🛡️ Service Governance
+- Service lifecycle management (startup, monitoring, shutdown)
+- Health checks and availability tracking
+- Priority-based ordering and dependency orchestration
+- Graceful shutdown with timeout-based force termination
+
+### ⚙️ Configuration Management
+- TOML-based configuration files
+- Runtime placeholder substitution (ports, paths, etc.)
+- Configuration validation and hot-reload support
+
+## Tech Stack
+
+- **Async Runtime**: Tokio
+- **Web Framework**: Axum + Tower HTTP
+- **HTTP Client**: Reqwest + Hyper
+- **WebSocket**: tokio-tungstenite
+- **Configuration**: Serde + TOML
+- **Logging**: Tracing
+- **Error Handling**: thiserror + anyhow
+
+## Project Structure
+
 ```
 local-gateway/
-├── Cargo.toml
+├── Cargo.toml                              # Project dependencies and build configuration
 ├── config/
-│   └── gateway.toml                # TOML 配置文件（服务定义 + 网关 + 关闭策略）
-└── src/
-    ├── main.rs                     # 入口：CLI 参数解析 → 加载配置 → 启动 ServiceManager
-    ├── config.rs                   # 配置反序列化、校验、占位符替换
-    ├── error.rs                    # AppError（应用层）+ GatewayError（HTTP 响应层）
-    ├── governance/
-    │   ├── mod.rs                  # ServiceManager：生命周期协调（网关→后端→前端→监控→关闭）
-    │   ├── port_manager.rs         # 端口扫描与分配（TcpListener::bind(:0)）
-    │   └── shutdown.rs             # ShutdownCoordinator：停网关→逆序停后端（信号+超时kill）
-    ├── service/
-    │   ├── mod.rs                  # Service trait：可扩展的服务抽象
-    │   ├── backend.rs              # BackendService：进程启动 + 健康检查 + CTRL_BREAK_EVENT 关闭
-    │   └── frontend.rs             # FrontendService：Electron 启动 + 进程退出监控
-    └── gateway/
-        ├── mod.rs                  # Gateway：axum 路由组装 + 服务器启动 + graceful shutdown
-        ├── proxy.rs                # HTTP 反向代理 + WebSocket 双向转发（Socket.IO 兼容）
-        └── state.rs                # GatewayState：服务注册表，最长前缀匹配，可用性标记
+│   └── gateway.toml                        # Service definitions and gateway configuration
+├── src/
+│   ├── main.rs                             # Entry: CLI parsing → config loading → service startup
+│   ├── config.rs                           # Config deserialization, validation, placeholder substitution
+│   ├── error.rs                            # Error type definitions (application + HTTP response layers)
+│   ├── gateway/
+│   │   ├── mod.rs                          # Gateway core: routing, server startup, graceful shutdown
+│   │   ├── proxy.rs                        # HTTP reverse proxy + WebSocket bidirectional forwarding
+│   │   └── state.rs                        # Gateway state: service registry, routing, availability management
+│   ├── governance/
+│   │   ├── mod.rs                          # ServiceManager: full lifecycle coordinator
+│   │   ├── port_manager.rs                 # Port scanning and dynamic allocation
+│   │   └── shutdown.rs                     # ShutdownCoordinator: graceful shutdown strategy
+│   └── service/
+│       ├── mod.rs                          # Service trait: extensible service abstraction
+│       ├── backend.rs                      # BackendService: process management + health checks
+│       └── frontend.rs                     # FrontendService: frontend app startup and monitoring
 ```
+
+## Quick Start
+
+### Prerequisites
+
+- Rust 1.75+ (Edition 2024)
+- Windows / macOS / Linux
+
+### Build & Run
+
+```bash
+# Clone the repository
+git clone <repository-url>
+cd local-gateway
+
+# Build
+cargo build --release
+
+# Run with default configuration
+cargo run
+
+# Run with custom configuration file
+cargo run -- path/to/your/config.toml
+```
+
+### Configuration Example
+
+Edit `config/gateway.toml` to define your services:
+
+```toml
+[gateway]
+host = "127.0.0.1"
+port = 0                              # 0 = auto-assign available port
+
+[shutdown]
+graceful_timeout_secs = 30            # Graceful shutdown timeout
+
+# Backend services (started by priority, lower = first)
+[[service]]
+id = "backend-api"
+name = "Backend API Service"
+type = "backend"
+priority = 10
+executable = "./services/api-server.exe"
+work_dir = "./services"
+args = ["--port", "{port}"]           # {port} replaced at runtime
+health_endpoint = "/health"
+health_check_interval_ms = 3000
+startup_timeout_secs = 30
+route_prefix = "/api"
+
+# Frontend service (always started last)
+[[service]]
+id = "frontend"
+name = "Electron Frontend"
+type = "frontend"
+priority = 100
+executable = "C:/electron/electron.exe"
+work_dir = "./frontend"
+args = ["--gateway-port", "{gateway_port}"]
+```
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────┐
+│              Service Manager                     │
+│                                                 │
+│  1. Load config → 2. Allocate ports → 3. Start gateway
+│  4. Start backends by priority → 5. Start frontend
+│  6. Monitor health → 7. Graceful shutdown        │
+└─────────────────────────────────────────────────┘
+                    ↕
+┌─────────────────────────────────────────────────┐
+│              Local Gateway                       │
+│                                                 │
+│  127.0.0.1:{port}                               │
+│  ├─ /api/*        → Backend API Service         │
+│  ├─ /socket.io/*  → Realtime Service            │
+│  └─ HTTP + WebSocket Proxy                      │
+└─────────────────────────────────────────────────┘
+```
+
+## License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
